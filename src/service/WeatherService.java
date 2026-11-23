@@ -22,6 +22,16 @@ public class WeatherService {
         return cityRepository.findAll();
     }
 
+    public List<WeatherRecord> getWeatherRecords() { return weatherRepository.findAll();}
+
+    public List<WeatherRecord> getWeatherRecordsInTimePeriod(City city, String startDate, String endDate) {
+        return  weatherRepository.findByCityAndDateBetween(city.getId(),startDate,endDate);
+    }
+
+    public List<WeatherRecord> getWeatherRecordsInYear(City city, String year) {
+        return   weatherRepository.findByCityAndYear(city.getId(),year);
+    }
+
     public void addWeatherRecords(List<WeatherRecord> weatherRecords) {
         weatherRepository.addWeatherRecords(weatherRecords);    }
 }

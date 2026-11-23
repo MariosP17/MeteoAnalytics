@@ -21,8 +21,8 @@ public class JdbcCityRepository implements CityRepository {
                 City city = new City(
                         rs.getInt("id"),
                         rs.getString("name"),
-                        rs.getFloat("latitude"),
-                        rs.getFloat("longitude")
+                        rs.getDouble("latitude"),
+                        rs.getDouble("longitude")
                 );
                 cities.add(city);
             }

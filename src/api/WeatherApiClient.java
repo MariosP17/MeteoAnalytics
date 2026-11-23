@@ -13,10 +13,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 public class WeatherApiClient {
 
@@ -66,6 +63,7 @@ public class WeatherApiClient {
         String dailyParams = String.join(",", metrics);
 
         String url = String.format(
+                Locale.US,
                 "https://archive-api.open-meteo.com/v1/archive?latitude=%f&longitude=%f&start_date=%s&end_date=%s&daily=%s&timezone=Europe%%2FAthens",
                 city.getLatitude(),
                 city.getLongitude(),

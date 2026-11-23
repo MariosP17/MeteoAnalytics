@@ -20,7 +20,6 @@ public class WeatherRecord {
         this.minTemperature = minTemperature;
         this.precipitationSum = precipitationSum;
         this.maxWindSpeed = maxWindSpeed;
-        this.precipitationSum = precipitationSum;
     }
 
     public WeatherRecord(int city_id, LocalDate date, double maxTemperature, double minTemperature, double precipitationSum, double maxWindSpeed) {
@@ -30,7 +29,6 @@ public class WeatherRecord {
         this.minTemperature = minTemperature;
         this.precipitationSum = precipitationSum;
         this.maxWindSpeed = maxWindSpeed;
-        this.precipitationSum = precipitationSum;
     }
 
     public int getId() {

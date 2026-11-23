@@ -1,12 +1,17 @@
 package repository;
 
+import model.City;
 import model.WeatherRecord;
 
 import java.util.List;
 
 public interface WeatherRepository {
 
-//    void addWeatherRecord(WeatherRecord weatherRecord);
+    List<WeatherRecord> findAll();
+
+    List<WeatherRecord> findByCityAndYear(int cityId, String year);
+
+    List<WeatherRecord> findByCityAndDateBetween(int cityId, String  startDate, String  endDate);
 
     void addWeatherRecords(List<WeatherRecord> weatherRecords);
 }
