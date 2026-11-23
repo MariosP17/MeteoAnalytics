@@ -48,6 +48,13 @@ public class ConsoleMenu extends JFrame {
     private final CardLayout cardLayout = new CardLayout();
     private final JPanel mainContainer = new JPanel(cardLayout);
     private final JPanel availableCitiesContent = new JPanel(new GridLayout(0, 2, 10, 10));
+    private JComboBox<City> basicCityComboBox;
+    private JTextField basicStartDateField;
+    private JTextField basicEndDateField;
+    private JPanel basicResultsPanel;
+    private JComboBox<City> monthlyCityComboBox;
+    private JComboBox<Integer> monthlyYearComboBox;
+    private JPanel monthlyResultsPanel;
 
     public ConsoleMenu() {
         setTitle("MeteoAnalytics");
@@ -232,7 +239,7 @@ public class ConsoleMenu extends JFrame {
         JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 10));
 
         JPanel choosingPanel = new JPanel(new GridLayout(2, 3, 10, 10));
-        JPanel resultsPanel = new JPanel(new GridBagLayout());
+        JPanel resultsPanel = basicResultsPanel = new JPanel(new GridBagLayout());
         JLabel incompleteFieldsLabel = new JLabel("Συμπληρώστε όλα τα πεδία για να δείτε βασικά στατιστικά", JLabel.CENTER);
         JLabel invalidFieldLabels = new JLabel("Οι συμπληρωμένοι τύποι ημερομηνίας δεν είναι έγκυροι", JLabel.CENTER);
         resultsPanel.setVisible(false);
@@ -244,10 +251,10 @@ public class ConsoleMenu extends JFrame {
 
                 DefaultComboBoxModel<City> cityModel = new DefaultComboBoxModel<>();
                 cityModel.addAll(cities);
-                JComboBox<City> cityComboBox = createCityComboBox(cityModel);
+                JComboBox<City> cityComboBox = basicCityComboBox = createCityComboBox(cityModel);
 
-                JTextField startDateField = new JTextField(10);
-                JTextField endDateField = new JTextField(10);
+                JTextField startDateField = basicStartDateField = new JTextField(10);
+                JTextField endDateField = basicEndDateField = new JTextField(10);
 
                 choosingPanel.add(new JLabel("Πόλη:"));
                 choosingPanel.add(new JLabel("Αρχική ημερομηνία (ΕΕΕΕ-ΜΜ-ΗΗ):"));
@@ -292,8 +299,8 @@ public class ConsoleMenu extends JFrame {
                         addStatRow(resultsPanel, constraints, 1, "Μέση ελάχιστη ημερήσια θερμοκρασία:", getOptionalText(meanMinTemp,"°C"));
                         addStatRow(resultsPanel, constraints, 2, "Υψηλότερη καταγεγραμμένη θερμοκρασία:", getOptionalText(maxTemp,"°C"));
                         addStatRow(resultsPanel, constraints, 3, "Χαμηλότερη καταγεγραμμένη θερμοκρασία:", getOptionalText(minTemp,"°C"));
-                        addStatRow(resultsPanel, constraints, 4, "Συνολικό ύψος υετού:", getOptionalText(precipitationSum,""));
-                        addStatRow(resultsPanel, constraints, 5, "Μέγιστη ταχύτητα ανέμου:", getOptionalText(maxWindSpeed,""));
+                        addStatRow(resultsPanel, constraints, 4, "Συνολικό ύψος υετού:", getOptionalText(precipitationSum,"mm"));
+                        addStatRow(resultsPanel, constraints, 5, "Μέγιστη ταχύτητα ανέμου:", getOptionalText(maxWindSpeed,"km/h"));
 
 
                         resultsPanel.revalidate();
@@ -369,25 +376,27 @@ public class ConsoleMenu extends JFrame {
         JPanel panel = new JPanel(new BorderLayout(10, 10));
 
         JPanel topPanel = new JPanel(new GridLayout(0, 1, 0, 5));
-        topPanel.add(new JLabel("Βασικά στατιστικά", JLabel.CENTER));
+        topPanel.add(new JLabel("Μηνιαία στατιστικά", JLabel.CENTER));
         panel.add(topPanel, BorderLayout.NORTH);
 
         JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 10));
 
         JPanel choosingPanel = new JPanel(new GridLayout(2, 2, 10, 10));
-        JPanel resultsPanel = new JPanel(new GridLayout(0, 1, 0, 10));
+        JPanel resultsPanel = monthlyResultsPanel = new JPanel(new GridLayout(0, 1, 0, 10));
         JLabel incompleteFieldsLabel = new JLabel("Συμπληρώστε όλα τα πεδία για να δείτε μηνιαία στατιστικά", JLabel.CENTER);
         resultsPanel.setVisible(false);
         try {
             java.util.List<City> cities = weatherService.getCities()    ;
             if (cities.isEmpty()) {
-                choosingPanel.add(new JLabel("Δεν υπάρχουν διαθέσιμες πόλεις"));
+                choosingPanel.setLayout(new BorderLayout());
+                choosingPanel.add(new JLabel("Δεν υπάρχουν διαθέσιμες πόλεις", JLabel.CENTER), BorderLayout.CENTER);
             } else {
                 Integer[] years = getAllYearsUntil1980();
                 DefaultComboBoxModel<City> cityModel = new DefaultComboBoxModel<>();
                 cityModel.addAll(cities);
-                JComboBox<City> cityComboBox = createCityComboBox(cityModel);
-                JComboBox<Integer> yearComboBox = new JComboBox<>(years);
+                JComboBox<City> cityComboBox = monthlyCityComboBox = createCityComboBox(cityModel);
+                JComboBox<Integer> yearComboBox = monthlyYearComboBox = new JComboBox<>(years);
+                yearComboBox.setSelectedIndex(-1);
 
                 choosingPanel.add(new JLabel("Πόλη:"));
                 choosingPanel.add(new JLabel("Έτος:"));
@@ -411,7 +420,7 @@ public class ConsoleMenu extends JFrame {
                                         Collectors.toList()
                                 ));
                         if (recordsByMonth.isEmpty()) {
-                            resultsPanel.add(new JLabel("Δεν υπάρχουν δεδομένα για αυτό το έτος"));
+                            resultsPanel.add(new JLabel("Δεν υπάρχουν δεδομένα για αυτό το έτος", JLabel.CENTER));
                         }
                         else{
                             Locale greekLocale = Locale.forLanguageTag("el-GR");
@@ -442,22 +451,6 @@ public class ConsoleMenu extends JFrame {
                     resultsPanel.setVisible(complete);
                     incompleteFieldsLabel.setVisible(!complete);
                 };
-                DocumentListener dateListener = new DocumentListener() {
-                    @Override
-                    public void insertUpdate(DocumentEvent e) {
-                        updateResultsVisibility.run();
-                    }
-
-                    @Override
-                    public void removeUpdate(DocumentEvent e) {
-                        updateResultsVisibility.run();
-                    }
-
-                    @Override
-                    public void changedUpdate(DocumentEvent e) {
-                        updateResultsVisibility.run();
-                    }
-                };
                 cityComboBox.addActionListener(e -> updateResultsVisibility.run());
                 yearComboBox.addActionListener(e -> updateResultsVisibility.run());
                 updateResultsVisibility.run();
@@ -469,19 +462,24 @@ public class ConsoleMenu extends JFrame {
         // Add Back button to the same bottomPanel
         bottomPanel.add(createButton("Πίσω", e -> setCurrentState(WindowState.HOME)));
 
-        JPanel centerWrapper = new JPanel(new BorderLayout());
+        JPanel centerWrapper = new JPanel(new BorderLayout(0, 10));
         centerWrapper.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
-        JPanel statsContent = new JPanel(new BorderLayout(0, 10));
-        statsContent.add(choosingPanel, BorderLayout.NORTH);
+        centerWrapper.add(choosingPanel, BorderLayout.NORTH);
+
+        JPanel resultsWrapper = new JPanel(new BorderLayout());
+        resultsWrapper.add(resultsPanel, BorderLayout.NORTH);
+
         JPanel resultsArea = new JPanel(new BorderLayout());
         resultsArea.add(incompleteFieldsLabel, BorderLayout.NORTH);
-        resultsArea.add(resultsPanel, BorderLayout.CENTER);
-        statsContent.add(resultsArea, BorderLayout.CENTER);
-        centerWrapper.add(statsContent, BorderLayout.NORTH);
+        resultsArea.add(resultsWrapper, BorderLayout.CENTER);
 
-        panel.add(new JScrollPane(centerWrapper), BorderLayout.CENTER);
+        JScrollPane scrollPane = new JScrollPane(resultsArea);
+        scrollPane.getVerticalScrollBar().setUnitIncrement(16);
+        scrollPane.setBorder(null); // Προαιρετικό: αφαιρεί το διπλό περίγραμμα
+
+        centerWrapper.add(scrollPane, BorderLayout.CENTER);
+        panel.add(centerWrapper, BorderLayout.CENTER);
         panel.add(bottomPanel, BorderLayout.SOUTH);
-
         return panel;
     }
 
@@ -498,6 +496,10 @@ public class ConsoleMenu extends JFrame {
         if (state == WindowState.SHOW_AVAILABLE_CITIES && !refreshAvailableCities()) {
             return;
         }
+        if (state == WindowState.HOME) {
+            resetBasicStats();
+            resetMonthlyStats();
+        }
         cardLayout.show(mainContainer, state.name());
     }
 
@@ -505,6 +507,27 @@ public class ConsoleMenu extends JFrame {
         JButton button = new JButton(text);
         button.addActionListener(actionListener);
         return button;
+    }
+
+    private void resetBasicStats(){
+        if (basicCityComboBox == null) {
+            return;
+        }
+        basicStartDateField.setText("");
+        basicEndDateField.setText("");
+        basicCityComboBox.setSelectedIndex(-1);
+        basicResultsPanel.removeAll();
+        basicResultsPanel.setVisible(false);
+    }
+
+    private void resetMonthlyStats(){
+        if (monthlyCityComboBox == null) {
+            return;
+        }
+        monthlyCityComboBox.setSelectedIndex(-1);
+        monthlyYearComboBox.setSelectedIndex(-1);
+        monthlyResultsPanel.removeAll();
+        monthlyResultsPanel.setVisible(false);
     }
 
     private void handleInsertFromApi(City city, String startDate, String endDate) {
@@ -517,6 +540,7 @@ public class ConsoleMenu extends JFrame {
             boolean isValid = TimePeriodUtil.isValidTimePeriod(startDate,endDate);
             if (!isValid){
                 JOptionPane.showMessageDialog(this,"Σφάλμα με τις ημερομηνίες","Σφάλμα",JOptionPane.ERROR_MESSAGE);
+                                return;
             }
             client.fetchAndSaveWeather(city, startDate, endDate);
             JOptionPane.showMessageDialog(this,"Τα δεδομένα προστέθηκαν με επιτυχία","Επιτυχία",JOptionPane.INFORMATION_MESSAGE);
