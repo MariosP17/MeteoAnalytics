@@ -5,7 +5,11 @@ import model.WeatherRecord;
 import repository.CityRepository;
 import repository.WeatherRepository;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 public class WeatherService {
 
@@ -39,4 +43,23 @@ public class WeatherService {
 
     public void addWeatherRecords(List<WeatherRecord> weatherRecords) {
         weatherRepository.addWeatherRecords(weatherRecords);    }
+
+    public Map<City, List<WeatherRecord>> getWeatherRecordsByCity() {
+        var recordsById = weatherRepository.findAll().stream()
+                .collect(Collectors.groupingBy(WeatherRecord::getCity_id));
+
+        Map<City, List<WeatherRecord>> result = new TreeMap<>(Comparator.comparing(City::getName));
+        recordsById.forEach((cityId, records) -> {
+            City city = cityRepository.findById(cityId);
+            if (city != null) {
+                result.put(city, records);
+            }
+        });
+
+        return result;
+    }
+
+    public Integer[] getYearsInDatabase(){
+        return weatherRepository.getAvailableYears();
+    }
 }

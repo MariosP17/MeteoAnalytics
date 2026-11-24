@@ -5,16 +5,18 @@ import model.WeatherRecord;
 import java.sql.*;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class JdbcWeatherRepository implements WeatherRepository{
 
     public void addWeatherRecords(List<WeatherRecord> weatherRecords) {
         String sql = """
-        INSERT OR IGNORE INTO DAILY_WEATHER 
-        (city_id, observation_date, temperature_max, temperature_min, precipitation_sum, wind_speed_max) 
+        INSERT OR IGNORE INTO DAILY_WEATHER\s
+        (city_id, observation_date, temperature_max, temperature_min, precipitation_sum, wind_speed_max)\s
         VALUES (?, ?, ?, ?, ?, ?)
-        """;
+       \s""";
 
         try (Connection conn = DBHandler.getConnection();
              PreparedStatement stmt = conn.prepareStatement(sql)) {
@@ -137,6 +139,26 @@ public class JdbcWeatherRepository implements WeatherRepository{
             }
         }
     }
+
+    public Integer[] getAvailableYears(){
+        Set<Integer> years = new HashSet<>();
+        String sql = """
+        SELECT DISTINCT Observation_Date FROM DAILY_WEATHER
+        """;
+
+        try (Connection conn = DBHandler.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql);
+             ResultSet rs = stmt.executeQuery()) {
+
+            while (rs.next()) {
+                years.add(LocalDate.parse(rs.getString("Observation_Date")).getYear());
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Σφάλμα κατά την ανάκτηση των μετερωλωγικών δεδομένων", e);
+        }
+        return years.toArray(new Integer[0]);
+    }
+
 
     // Βοηθητική μέθοδος ώστε τα null να μπαίνουν ως SQL NULL και όχι 0.0 (ή NullPointerException)
     private void setNullableDouble(PreparedStatement stmt, int index, Double value) throws SQLException {

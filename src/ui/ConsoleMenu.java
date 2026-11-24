@@ -1,5 +1,6 @@
 package ui;
 
+import Utils.GlobalHottestDay;
 import Utils.TimePeriodUtil;
 import api.WeatherApiClient;
 import model.City;
@@ -19,7 +20,6 @@ import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableCellRenderer;
 import java.awt.*;
 import java.awt.event.ActionListener;
-import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.TextStyle;
 import java.util.*;
@@ -48,6 +48,7 @@ public class ConsoleMenu extends JFrame {
     private final CardLayout cardLayout = new CardLayout();
     private final JPanel mainContainer = new JPanel(cardLayout);
     private final JPanel availableCitiesContent = new JPanel(new GridLayout(0, 2, 10, 10));
+    private final JPanel globalHottestContent = new JPanel(new GridLayout(0, 3, 10, 10));
     private JComboBox<City> basicCityComboBox;
     private JTextField basicStartDateField;
     private JTextField basicEndDateField;
@@ -85,6 +86,7 @@ public class ConsoleMenu extends JFrame {
         mainContainer.add(createDayCategorizationPanel(), WindowState.DAY_CATEGORIZATION.name());
         mainContainer.add(createExtremeDaysPanel(), WindowState.EXTREME_DAYS.name());
         mainContainer.add(createCompareAndRankCitiesPanel(), WindowState.COMPARE_CITIES.name());
+        mainContainer.add(createGlobalHottestDaysPanel(), WindowState.CITIES_ANALYSIS.name());
 
         add(mainContainer);
         setCurrentState(WindowState.HOME);
@@ -122,6 +124,9 @@ public class ConsoleMenu extends JFrame {
 
         buttonPanel.add(createButton("Σύγκριση και κατάταξη πόλεων",
                 e -> setCurrentState(WindowState.COMPARE_CITIES)));
+
+        buttonPanel.add(createButton("Συγκεντρωτική ανάλυση πόλεων",
+                e -> setCurrentState(WindowState.CITIES_ANALYSIS)));
 
         buttonPanel.add(createButton(
                 "Έξοδος",
@@ -244,6 +249,31 @@ public class ConsoleMenu extends JFrame {
             }
             availableCitiesContent.revalidate();
             availableCitiesContent.repaint();
+            return true;
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Σφάλμα", JOptionPane.ERROR_MESSAGE);
+            return false;
+        }
+    }
+
+    private boolean refreshGlobalHottestDays() {
+        try {
+            Map<City, List<WeatherRecord>> recordsByCity = weatherService.getWeatherRecordsByCity();
+            List<GlobalHottestDay> globalHottestDays = analyticsService.getGlobalHottestDays(recordsByCity,10);
+            globalHottestContent.removeAll();
+            if (globalHottestDays.isEmpty()) {
+                globalHottestContent.add(new JLabel("Δεν υπάρχουν δεδομένα"));
+            } else {
+                for (GlobalHottestDay ghd : globalHottestDays) {
+                    globalHottestContent.add(new JLabel(ghd.cityName()));
+                    globalHottestContent.add(new JLabel(ghd.date()));
+                    globalHottestContent.add(new JLabel(String.format("%.2f °C", ghd.value())));
+                }
+
+            }
+
+            globalHottestContent.revalidate();
+            globalHottestContent.repaint();
             return true;
         } catch (Exception e) {
             JOptionPane.showMessageDialog(this, e.getMessage(), "Σφάλμα", JOptionPane.ERROR_MESSAGE);
@@ -420,7 +450,7 @@ public class ConsoleMenu extends JFrame {
                 choosingPanel.setLayout(new BorderLayout());
                 choosingPanel.add(new JLabel("Δεν υπάρχουν διαθέσιμες πόλεις", JLabel.CENTER), BorderLayout.CENTER);
             } else {
-                Integer[] years = getAllYearsUntil1980();
+                Integer[] years = weatherService.getYearsInDatabase();
                 DefaultComboBoxModel<City> cityModel = new DefaultComboBoxModel<>();
                 cityModel.addAll(cities);
                 JComboBox<City> cityComboBox = monthlyCityComboBox = createCityComboBox(cityModel);
@@ -841,7 +871,6 @@ public class ConsoleMenu extends JFrame {
                     assert selectedItem != null;
                     List<WeatherRecord> selectedWeatherRecords = weatherService.getWeatherRecords();
 
-                    MetricItem selectedMetric = (MetricItem) selectedItem;
                     var compared = analyticsService.compareCities(selectedWeatherRecords,((MetricItem) selectedItem).strategy(),true);
 
                     resultsPanel.add(createColumnPanel(selectedItem.toString(), compared, ((MetricItem)selectedItem).unit()));
@@ -877,18 +906,30 @@ public class ConsoleMenu extends JFrame {
         return panel;
     }
 
-    private Integer[] getAllYearsUntil1980(){
-        int currentYear = LocalDate.now().getYear();
-        Integer[] years = new Integer[currentYear - 1979];
-        for (int i=0;i<=currentYear-1980;i++){
-            years[i] = 2026-i;
-        }
-        return years;
+    private JPanel createGlobalHottestDaysPanel() {
+        JPanel panel = new JPanel(new BorderLayout(10, 10));
+
+        // 1. NORTH: Hold both titles in one vertical panel
+        JPanel topPanel = new JPanel(new GridLayout(0, 1, 0, 5));
+        topPanel.add(new JLabel("Ημέρες με την υψηλότερη θερμοκρασία", JLabel.CENTER));
+        panel.add(topPanel, BorderLayout.NORTH);
+
+        // 2. SOUTH: Single bottom panel for both buttons
+        JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 10));
+
+        // Add Back button to the same bottomPanel
+        return completePanel(panel, bottomPanel, globalHottestContent);
     }
 
     private void setCurrentState(WindowState state) {
         if (state == WindowState.SHOW_AVAILABLE_CITIES && !refreshAvailableCities()) {
             return;
+        }
+        if (state == WindowState.CITIES_ANALYSIS && !refreshGlobalHottestDays()){
+            return;
+        }
+        if (state == WindowState.MONTHLY_STATISTICAL_ANALYSIS) {
+            refreshMonthlyYears();
         }
         if (state == WindowState.HOME) {
             resetBasicStats();
@@ -922,9 +963,20 @@ public class ConsoleMenu extends JFrame {
             return;
         }
         monthlyCityComboBox.setSelectedIndex(-1);
-        monthlyYearComboBox.setSelectedIndex(-1);
+        refreshMonthlyYears();
         monthlyResultsPanel.removeAll();
         monthlyResultsPanel.setVisible(false);
+    }
+
+    private void refreshMonthlyYears() {
+        if (monthlyYearComboBox == null) {
+            return;
+        }
+        monthlyYearComboBox.removeAllItems();
+        for (Integer y : weatherService.getYearsInDatabase()) {
+            monthlyYearComboBox.addItem(y);
+        }
+        monthlyYearComboBox.setSelectedIndex(-1);
     }
 
     private void resetCategorization(){
