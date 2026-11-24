@@ -78,20 +78,7 @@ public class JdbcWeatherRepository implements WeatherRepository{
                  stmt.setInt(1,cityId);
                  stmt.setString(2,startDate);
                  stmt.setString(3,endDate);
-                try (ResultSet rs = stmt.executeQuery()) {
-                    while (rs.next()) {
-                        WeatherRecord record = new WeatherRecord(
-                                rs.getInt("Id"),
-                                rs.getInt("City_Id"),
-                                LocalDate.parse(rs.getString("Observation_Date")),
-                                rs.getDouble("Temperature_Max"),
-                                rs.getDouble("Temperature_Min"),
-                                rs.getDouble("Precipitation_Sum"),
-                                rs.getDouble("Wind_Speed_Max")
-                        );
-                        records.add(record);
-                    }
-                }
+            populateList(records, stmt);
         } catch (SQLException e) {
             throw new RuntimeException("Σφάλμα κατά την ανάκτηση των μετερωλωγικών δεδομένων σε συγκεκιμένο εύρος ημερομηνιών", e);
         }
@@ -110,24 +97,45 @@ public class JdbcWeatherRepository implements WeatherRepository{
             stmt.setInt(1,cityId);
             stmt.setString(2,year+"-01-01");
             stmt.setString(3,year+"-12-31");
-            try (ResultSet rs = stmt.executeQuery()) {
-                while (rs.next()) {
-                    WeatherRecord record = new WeatherRecord(
-                            rs.getInt("Id"),
-                            rs.getInt("City_Id"),
-                            LocalDate.parse(rs.getString("Observation_Date")),
-                            rs.getDouble("Temperature_Max"),
-                            rs.getDouble("Temperature_Min"),
-                            rs.getDouble("Precipitation_Sum"),
-                            rs.getDouble("Wind_Speed_Max")
-                    );
-                    records.add(record);
-                }
-            }
+            populateList(records, stmt);
         } catch (SQLException e) {
             throw new RuntimeException("Σφάλμα κατά την ανάκτηση των μετερωλωγικών δεδομένων σε συγκεκιμένο εύρος ημερομηνιών", e);
         }
         return records;
+    }
+
+    public List<WeatherRecord> findByCity(int cityId) {
+        List<WeatherRecord> records = new ArrayList<>();
+        String sql = """
+        SELECT Id, City_Id, Observation_Date, Temperature_Max, Temperature_Min, Precipitation_Sum, Wind_Speed_Max FROM DAILY_WEATHER
+        WHERE City_Id = ?
+        """;
+
+        try (Connection conn = DBHandler.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            stmt.setInt(1,cityId);
+            populateList(records, stmt);
+        } catch (SQLException e) {
+            throw new RuntimeException("Σφάλμα κατά την ανάκτηση των μετερωλωγικών δεδομένων σε συγκεκιμένο εύρος ημερομηνιών", e);
+        }
+        return records;
+    }
+
+    private void populateList(List<WeatherRecord> records, PreparedStatement stmt) throws SQLException {
+        try (ResultSet rs = stmt.executeQuery()) {
+            while (rs.next()) {
+                WeatherRecord record = new WeatherRecord(
+                        rs.getInt("Id"),
+                        rs.getInt("City_Id"),
+                        LocalDate.parse(rs.getString("Observation_Date")),
+                        rs.getDouble("Temperature_Max"),
+                        rs.getDouble("Temperature_Min"),
+                        rs.getDouble("Precipitation_Sum"),
+                        rs.getDouble("Wind_Speed_Max")
+                );
+                records.add(record);
+            }
+        }
     }
 
     // Βοηθητική μέθοδος ώστε τα null να μπαίνουν ως SQL NULL και όχι 0.0 (ή NullPointerException)

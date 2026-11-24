@@ -32,5 +32,28 @@ public class JdbcCityRepository implements CityRepository {
         return cities;
     }
 
+    public City findById(int id) {
+        String sql = "SELECT id, name, latitude, longitude FROM CITY WHERE id = ?";
+        try (Connection conn = DBHandler.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql);)
+        {
+            stmt.setInt(1, id);
+            ResultSet rs = stmt.executeQuery();
+            if (rs.next()) {
+                return new City(
+                        rs.getInt("id"),
+                        rs.getString("name"),
+                        rs.getDouble("latitude"),
+                        rs.getDouble("longitude")
+                );
+            }
+            throw new RuntimeException("Δεν υπάρχει πόλη με id= "+id);
+
+        }
+        catch (SQLException e){
+            throw new RuntimeException("Σφάλμα κατά την ανάκτηση πόλης με id= "+id, e);
+        }
+    }
+
     // Εδώ υλοποιείς αντίστοιχα τα findByName και save...
 }

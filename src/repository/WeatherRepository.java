@@ -13,5 +13,7 @@ public interface WeatherRepository {
 
     List<WeatherRecord> findByCityAndDateBetween(int cityId, String  startDate, String  endDate);
 
+    List<WeatherRecord> findByCity(int cityId);
+
     void addWeatherRecords(List<WeatherRecord> weatherRecords);
 }

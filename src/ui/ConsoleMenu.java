@@ -10,27 +10,27 @@ import repository.JdbcWeatherRepository;
 import repository.WeatherRepository;
 import service.AnalyticsService;
 import service.WeatherService;
+import strategy.MeanMaxTempStrategy;
+import strategy.WeatherMetricStrategy;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.table.DefaultTableCellRenderer;
 import java.awt.*;
 import java.awt.event.ActionListener;
 import java.time.LocalDate;
-import java.time.Month;
 import java.time.YearMonth;
 import java.time.format.TextStyle;
 import java.util.*;
 import java.util.List;
-import java.util.stream.Collector;
-import java.util.stream.Collectors;
 
 public class ConsoleMenu extends JFrame {
 
     private  final CityRepository cityRepository = new JdbcCityRepository();
     private final WeatherRepository weatherRepository = new JdbcWeatherRepository();
     private final WeatherService weatherService = new WeatherService(cityRepository,weatherRepository);
-    private  final AnalyticsService analyticsService = new AnalyticsService();
+    private  final AnalyticsService analyticsService = new AnalyticsService(cityRepository);
     WeatherApiClient client = new WeatherApiClient(weatherService);
 
     private enum WindowState {
@@ -55,6 +55,20 @@ public class ConsoleMenu extends JFrame {
     private JComboBox<City> monthlyCityComboBox;
     private JComboBox<Integer> monthlyYearComboBox;
     private JPanel monthlyResultsPanel;
+    private JPanel categorizationResultsPanel;
+    private JComboBox<City> categorizationCityComboBox;
+    private JPanel extremeResultsPanel;
+    private JComboBox<City> extremeCityComboBox;
+    private JPanel compareResultsPanel;
+    private JComboBox<MetricItem> compareMetricComboBox;
+
+    private record MetricItem(String label, String unit, WeatherMetricStrategy strategy) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
 
     public ConsoleMenu() {
         setTitle("MeteoAnalytics");
@@ -68,6 +82,9 @@ public class ConsoleMenu extends JFrame {
         mainContainer.add(createAvailableCitiesPanel(), WindowState.SHOW_AVAILABLE_CITIES.name());
         mainContainer.add(createCitiesBasicStatsPanel(), WindowState.SHOW_CITY_BASIC_STATS.name());
         mainContainer.add(createMonthlyStatsPanel(), WindowState.MONTHLY_STATISTICAL_ANALYSIS.name());
+        mainContainer.add(createDayCategorizationPanel(), WindowState.DAY_CATEGORIZATION.name());
+        mainContainer.add(createExtremeDaysPanel(), WindowState.EXTREME_DAYS.name());
+        mainContainer.add(createCompareAndRankCitiesPanel(), WindowState.COMPARE_CITIES.name());
 
         add(mainContainer);
         setCurrentState(WindowState.HOME);
@@ -96,6 +113,15 @@ public class ConsoleMenu extends JFrame {
 
         buttonPanel.add(createButton("Μηνιαία στατιστική ανάλυση",
                 e -> setCurrentState(WindowState.MONTHLY_STATISTICAL_ANALYSIS)));
+
+        buttonPanel.add(createButton("Κατηγοριοποίηση ημερών",
+                e -> setCurrentState(WindowState.DAY_CATEGORIZATION)));
+
+        buttonPanel.add(createButton("Εντοπισμός ακραίων ημερών",
+                e -> setCurrentState(WindowState.EXTREME_DAYS)));
+
+        buttonPanel.add(createButton("Σύγκριση και κατάταξη πόλεων",
+                e -> setCurrentState(WindowState.COMPARE_CITIES)));
 
         buttonPanel.add(createButton(
                 "Έξοδος",
@@ -155,6 +181,10 @@ public class ConsoleMenu extends JFrame {
         }
 
         // Add Back button to the same bottomPanel
+        return completePanel(panel, bottomPanel, contentPanel);
+    }
+
+    private JPanel completePanel(JPanel panel, JPanel bottomPanel, JPanel contentPanel) {
         bottomPanel.add(createButton("Πίσω", e -> setCurrentState(WindowState.HOME)));
 
         JPanel centerWrapper = new JPanel(new FlowLayout(FlowLayout.CENTER));
@@ -194,15 +224,7 @@ public class ConsoleMenu extends JFrame {
         JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 10));
 
         // Add Back button to the same bottomPanel
-        bottomPanel.add(createButton("Πίσω", e -> setCurrentState(WindowState.HOME)));
-
-        JPanel centerWrapper = new JPanel(new FlowLayout(FlowLayout.CENTER));
-        centerWrapper.add(availableCitiesContent);
-
-        panel.add(centerWrapper, BorderLayout.CENTER);
-        panel.add(bottomPanel, BorderLayout.SOUTH);
-
-        return panel;
+        return completePanel(panel, bottomPanel, availableCitiesContent);
     }
 
     private boolean refreshAvailableCities() {
@@ -243,12 +265,12 @@ public class ConsoleMenu extends JFrame {
         JLabel incompleteFieldsLabel = new JLabel("Συμπληρώστε όλα τα πεδία για να δείτε βασικά στατιστικά", JLabel.CENTER);
         JLabel invalidFieldLabels = new JLabel("Οι συμπληρωμένοι τύποι ημερομηνίας δεν είναι έγκυροι", JLabel.CENTER);
         resultsPanel.setVisible(false);
+        java.util.List<City> cities = weatherService.getCities()    ;
         try {
-            java.util.List<City> cities = weatherService.getCities()    ;
+            cities = weatherService.getCities();
             if (cities.isEmpty()) {
                 choosingPanel.add(new JLabel("Δεν υπάρχουν διαθέσιμες πόλεις"));
             } else {
-
                 DefaultComboBoxModel<City> cityModel = new DefaultComboBoxModel<>();
                 cityModel.addAll(cities);
                 JComboBox<City> cityComboBox = basicCityComboBox = createCityComboBox(cityModel);
@@ -272,7 +294,7 @@ public class ConsoleMenu extends JFrame {
                         valid = complete && TimePeriodUtil.isValidTimePeriod(startDateField.getText(), endDateField.getText());
                     }
                     catch (Exception e) {
-                        // Do noting
+                        // Do nothing
                     }
                     if (complete && valid) {
                         resultsPanel.removeAll();
@@ -295,12 +317,12 @@ public class ConsoleMenu extends JFrame {
                         constraints.anchor = GridBagConstraints.WEST;
                         constraints.insets = new Insets(2, 2, 2, 10);
                         constraints.weightx = 1;
-                        addStatRow(resultsPanel, constraints, 0, "Μέση μέγιστη ημερήσια θερμοκρασία:", getOptionalText(meanMaxTemp,"°C"));
-                        addStatRow(resultsPanel, constraints, 1, "Μέση ελάχιστη ημερήσια θερμοκρασία:", getOptionalText(meanMinTemp,"°C"));
-                        addStatRow(resultsPanel, constraints, 2, "Υψηλότερη καταγεγραμμένη θερμοκρασία:", getOptionalText(maxTemp,"°C"));
-                        addStatRow(resultsPanel, constraints, 3, "Χαμηλότερη καταγεγραμμένη θερμοκρασία:", getOptionalText(minTemp,"°C"));
-                        addStatRow(resultsPanel, constraints, 4, "Συνολικό ύψος υετού:", getOptionalText(precipitationSum,"mm"));
-                        addStatRow(resultsPanel, constraints, 5, "Μέγιστη ταχύτητα ανέμου:", getOptionalText(maxWindSpeed,"km/h"));
+                        addStatRow(resultsPanel, constraints, 0, new String[]{"Μέση μέγιστη ημερήσια θερμοκρασία:"}, new String[]{getOptionalText(meanMaxTemp,"°C")});
+                        addStatRow(resultsPanel, constraints, 1, new String[]{"Μέση ελάχιστη ημερήσια θερμοκρασία:"}, new String[]{getOptionalText(meanMinTemp,"°C")});
+                        addStatRow(resultsPanel, constraints, 2, new String[]{"Υψηλότερη καταγεγραμμένη θερμοκρασία:"}, new String[]{getOptionalText(maxTemp,"°C")});
+                        addStatRow(resultsPanel, constraints, 3, new String[]{"Χαμηλότερη καταγεγραμμένη θερμοκρασία:"}, new String[]{getOptionalText(minTemp,"°C")});
+                        addStatRow(resultsPanel, constraints, 4, new String[]{"Συνολικό ύψος υετού:"}, new String[]{getOptionalText(precipitationSum,"mm")});
+                        addStatRow(resultsPanel, constraints, 5, new String[]{"Μέγιστη ταχύτητα ανέμου:"}, new String[]{getOptionalText(maxWindSpeed,"km/h")});
 
 
                         resultsPanel.revalidate();
@@ -343,8 +365,8 @@ public class ConsoleMenu extends JFrame {
         JPanel statsContent = new JPanel(new BorderLayout(0, 10));
         statsContent.add(choosingPanel, BorderLayout.NORTH);
         JPanel resultsArea = new JPanel(new BorderLayout());
-        resultsArea.add(incompleteFieldsLabel, BorderLayout.NORTH);
-        resultsArea.add(invalidFieldLabels, BorderLayout.SOUTH);
+        if (!cities.isEmpty()) resultsArea.add(incompleteFieldsLabel, BorderLayout.NORTH);
+        if (!cities.isEmpty()) resultsArea.add(invalidFieldLabels, BorderLayout.SOUTH);
         resultsArea.add(resultsPanel, BorderLayout.CENTER);
         statsContent.add(resultsArea, BorderLayout.CENTER);
         centerWrapper.add(statsContent, BorderLayout.NORTH);
@@ -354,22 +376,28 @@ public class ConsoleMenu extends JFrame {
 
         return panel;
     }
-
-    private String getOptionalText(OptionalDouble optionalDouble,String metric) {
-        return  optionalDouble.isPresent()
-                ? String.format("%.2f %s", optionalDouble.getAsDouble(), metric)
+    @SuppressWarnings("OptionalUsedAsFieldOrParameterType")
+    private String getOptionalText(OptionalDouble d,String metric) {
+        return  d.isPresent()
+                ? String.format("%.2f %s", d.getAsDouble(), metric)
                 : "Μη διαθέσιμo";
     }
 
-    private void addStatRow(JPanel panel, GridBagConstraints c, int row, String label, String value) {
+    private void addStatRow(JPanel panel, GridBagConstraints c, int row, String[] labels, String[] values) {
+        if (labels.length != values.length) {
+            panel.add(new JLabel("Λανθασμένο πλήθος δεδομένων"), c);
+            return;
+        }
         c.gridy = row;
         c.weightx = 0.0;
 
-        c.gridx = 0;
-        panel.add(new JLabel(label), c);
+        for (int i = 0; i < labels.length; i++) {
+            c.gridx = i * 2;
+            panel.add(new JLabel(labels[i]), c);
 
-        c.gridx = 1;
-        panel.add(new JLabel(value), c);
+            c.gridx = i*2+1;
+            panel.add(new JLabel(values[i]), c);
+        }
     }
 
     private JPanel createMonthlyStatsPanel() {
@@ -385,8 +413,9 @@ public class ConsoleMenu extends JFrame {
         JPanel resultsPanel = monthlyResultsPanel = new JPanel(new GridLayout(0, 1, 0, 10));
         JLabel incompleteFieldsLabel = new JLabel("Συμπληρώστε όλα τα πεδία για να δείτε μηνιαία στατιστικά", JLabel.CENTER);
         resultsPanel.setVisible(false);
+        List<City> cities = new ArrayList<>();
         try {
-            java.util.List<City> cities = weatherService.getCities()    ;
+            cities = weatherService.getCities()    ;
             if (cities.isEmpty()) {
                 choosingPanel.setLayout(new BorderLayout());
                 choosingPanel.add(new JLabel("Δεν υπάρχουν διαθέσιμες πόλεις", JLabel.CENTER), BorderLayout.CENTER);
@@ -413,12 +442,7 @@ public class ConsoleMenu extends JFrame {
                                 (City) cityComboBox.getSelectedItem(),
                                 yearComboBox.getSelectedItem().toString()
                         );
-                        Map<YearMonth, List<WeatherRecord>> recordsByMonth = selectedWeatherRecords.stream()
-                                .collect(Collectors.groupingBy(
-                                        record ->YearMonth.from(record.getDate()),
-                                        TreeMap::new, // Προαιρετικό: κρατάει τους μήνες σε σειρά (JANUARY -> DECEMBER)
-                                        Collectors.toList()
-                                ));
+                        Map<YearMonth, List<WeatherRecord>> recordsByMonth = analyticsService.groupByMonth(selectedWeatherRecords);
                         if (recordsByMonth.isEmpty()) {
                             resultsPanel.add(new JLabel("Δεν υπάρχουν δεδομένα για αυτό το έτος", JLabel.CENTER));
                         }
@@ -438,7 +462,7 @@ public class ConsoleMenu extends JFrame {
                                 monthPanel.add(new JLabel(getOptionalText(analyticsService.calculatePrecipitationSum(entry.getValue()), "mm")));
 
                                 monthPanel.add(new JLabel("Πλήθος ημερών με μέγιστη θερμοκρασία τουλάχιστον 30°C:"));
-                                monthPanel.add(new JLabel(String.format("%d", analyticsService.calculateNumOfHotDays(entry.getValue()))));
+                                monthPanel.add(new JLabel(String.valueOf(analyticsService.calculateNumOfHotDays(entry.getValue()))));
 
                                 resultsPanel.add(monthPanel);
                             }
@@ -470,7 +494,7 @@ public class ConsoleMenu extends JFrame {
         resultsWrapper.add(resultsPanel, BorderLayout.NORTH);
 
         JPanel resultsArea = new JPanel(new BorderLayout());
-        resultsArea.add(incompleteFieldsLabel, BorderLayout.NORTH);
+        if (!cities.isEmpty()) resultsArea.add(incompleteFieldsLabel, BorderLayout.NORTH);
         resultsArea.add(resultsWrapper, BorderLayout.CENTER);
 
         JScrollPane scrollPane = new JScrollPane(resultsArea);
@@ -480,6 +504,376 @@ public class ConsoleMenu extends JFrame {
         centerWrapper.add(scrollPane, BorderLayout.CENTER);
         panel.add(centerWrapper, BorderLayout.CENTER);
         panel.add(bottomPanel, BorderLayout.SOUTH);
+        return panel;
+    }
+
+    private JPanel createDayCategorizationPanel() {
+        JPanel panel = new JPanel(new BorderLayout(10, 10));
+
+        JPanel topPanel = new JPanel(new GridLayout(0, 1, 0, 5));
+        topPanel.add(new JLabel("Κατηγοριοποίηση ημερών", JLabel.CENTER));
+        panel.add(topPanel, BorderLayout.NORTH);
+
+        JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 10));
+
+        JPanel choosingPanel = new JPanel(new GridLayout(2, 1, 10, 10));
+        JPanel resultsPanel = categorizationResultsPanel = new JPanel(new GridBagLayout());
+        JLabel incompleteFieldsLabel = new JLabel("Επιλέξτε πόλη για να δείτε κατηγοριοποίηση ημερών", JLabel.CENTER);
+        resultsPanel.setVisible(false);
+        List<City> cities = new ArrayList<>();
+        try {
+            cities = weatherService.getCities();
+            if (cities.isEmpty()) {
+                choosingPanel.add(new JLabel("Δεν υπάρχουν διαθέσιμες πόλεις"));
+                resultsPanel.remove(incompleteFieldsLabel);
+                resultsPanel.setVisible(false);
+            } else {
+                DefaultComboBoxModel<City> cityModel = new DefaultComboBoxModel<>();
+                cityModel.addAll(cities);
+                JComboBox<City> cityComboBox = categorizationCityComboBox = createCityComboBox(cityModel);
+
+                choosingPanel.add(new JLabel("Πόλη:"));
+                choosingPanel.add(cityComboBox);
+
+                Runnable updateResultsVisibility = () -> {
+                    boolean complete = categorizationCityComboBox.getSelectedItem() != null;
+                    if (complete ) {
+                        resultsPanel.removeAll();
+
+                        Object selectedItem = cityComboBox.getSelectedItem();
+                        assert selectedItem != null;
+                        List<WeatherRecord> selectedWeatherRecords = weatherService.getWeatherRecordsInCity(
+                                (City) selectedItem
+                        );
+
+                        long hotDays = analyticsService.calculateNumOfHotDays(selectedWeatherRecords);
+                        long coldDays = analyticsService.calculateNumOfColdDays(selectedWeatherRecords);
+                        long rainyDays = analyticsService.calculateNumOfRainyDays(selectedWeatherRecords);
+                        var hotDaysCategorization = analyticsService.categorizeDays(selectedWeatherRecords,AnalyticsService.IS_HOT_DAY);
+                        var coldDaysCategorization = analyticsService.categorizeDays(selectedWeatherRecords,AnalyticsService.IS_COLD_DAY);
+                        var rainyDaysCategorization = analyticsService.categorizeDays(selectedWeatherRecords,AnalyticsService.IS_RAINY_DAY);
+
+
+
+                        GridBagConstraints constraints = new GridBagConstraints();
+                        constraints.anchor = GridBagConstraints.WEST;
+                        constraints.insets = new Insets(2, 2, 2, 10);
+                        constraints.weightx = 1;
+                        addStatRow(resultsPanel, constraints, 0, new String[]{"Πλήθος θερμών ημερών", "Πλήθος μη θερμών ημερών"}, new String[]{String.valueOf(hotDays),String.valueOf(hotDaysCategorization.get(false))});
+                        addStatRow(resultsPanel, constraints, 1, new String[]{"Πλήθος ψυχρών ημερών:", "Πλήθος μη ψυχρών ημερών"}, new String[]{String.valueOf(coldDays),String.valueOf(coldDaysCategorization.get(false))});
+                        addStatRow(resultsPanel, constraints, 2, new String[]{"Πλήθος ημερών με σημαντικό υετό:","Πλήθος ημερών χωρίς σημαντικό υετό:"}, new String[]{String.valueOf(rainyDays), String.valueOf(rainyDaysCategorization.get(false))});
+
+
+                        resultsPanel.revalidate();
+                        resultsPanel.repaint();
+                    }
+                    resultsPanel.setVisible(complete);
+                    incompleteFieldsLabel.setVisible(!complete);
+                };
+                cityComboBox.addActionListener(e -> updateResultsVisibility.run());
+                updateResultsVisibility.run();
+            }
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Σφάλμα", JOptionPane.ERROR_MESSAGE);
+        }
+
+        // Add Back button to the same bottomPanel
+        bottomPanel.add(createButton("Πίσω", e -> setCurrentState(WindowState.HOME)));
+
+        JPanel centerWrapper = new JPanel(new BorderLayout());
+        centerWrapper.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
+        JPanel statsContent = new JPanel(new BorderLayout(0, 10));
+        statsContent.add(choosingPanel, BorderLayout.NORTH);
+        JPanel resultsArea = new JPanel(new BorderLayout());
+        if (!cities.isEmpty()) resultsArea.add(incompleteFieldsLabel, BorderLayout.NORTH);
+        resultsArea.add(resultsPanel, BorderLayout.CENTER);
+        statsContent.add(resultsArea, BorderLayout.CENTER);
+        centerWrapper.add(statsContent, BorderLayout.NORTH);
+
+        panel.add(new JScrollPane(centerWrapper), BorderLayout.CENTER);
+        panel.add(bottomPanel, BorderLayout.SOUTH);
+
+        return panel;
+    }
+
+    private JPanel createExtremeDaysPanel() {
+        JPanel panel = new JPanel(new BorderLayout(10, 10));
+
+        JPanel topPanel = new JPanel(new GridLayout(0, 1, 0, 5));
+        topPanel.add(new JLabel("Ακραίες ημέρες", JLabel.CENTER));
+        panel.add(topPanel, BorderLayout.NORTH);
+
+        JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 10));
+
+        JPanel choosingPanel = new JPanel(new GridLayout(2, 1, 10, 10));
+        JPanel resultsPanel = extremeResultsPanel = new JPanel(new GridLayout(1,3,15,0));
+        JLabel incompleteFieldsLabel = new JLabel("Επιλέξτε πόλη για να δείτε ακραίες ημέρες", JLabel.CENTER);
+        resultsPanel.setVisible(false);
+        List<City> cities = new ArrayList<>();
+        try {
+            cities = weatherService.getCities();
+            if (cities.isEmpty()) {
+                choosingPanel.add(new JLabel("Δεν υπάρχουν διαθέσιμες πόλεις"));
+                resultsPanel.remove(incompleteFieldsLabel);
+                resultsPanel.setVisible(false);
+            } else {
+                DefaultComboBoxModel<City> cityModel = new DefaultComboBoxModel<>();
+                cityModel.addAll(cities);
+                JComboBox<City> cityComboBox = extremeCityComboBox = createCityComboBox(cityModel);
+
+                choosingPanel.add(new JLabel("Πόλη:"));
+                choosingPanel.add(cityComboBox);
+
+                Runnable updateResultsVisibility = () -> {
+                    boolean complete = extremeCityComboBox.getSelectedItem() != null;
+                    if (complete) {
+                        resultsPanel.removeAll();
+
+                        Object selectedItem = cityComboBox.getSelectedItem();
+                        assert selectedItem != null;
+                        List<WeatherRecord> selectedWeatherRecords = weatherService.getWeatherRecordsInCity(
+                                (City) selectedItem
+                        );
+
+                        Map<String, String> hottestDays = analyticsService.getHottestDays(selectedWeatherRecords,5);
+                        Map<String, String> coldestDays = analyticsService.getColdestDays(selectedWeatherRecords,5);
+                        Map<String, String> rainiestDays = analyticsService.getRainiestDays(selectedWeatherRecords,5);
+
+                        resultsPanel.add(createColumnPanel("Υψηλότερη Μέγιστη Θερμοκρασία", hottestDays));
+                        resultsPanel.add(createColumnPanel("Χαμηλότερη Ελάχιστη Θερμοκρασία", coldestDays));
+                        resultsPanel.add(createColumnPanel("Μεγαλύτερο Ύψος Υετού", rainiestDays));
+
+                        resultsPanel.revalidate();
+                        resultsPanel.repaint();
+                    }
+                    resultsPanel.setVisible(complete);
+                    incompleteFieldsLabel.setVisible(!complete);
+                };
+                cityComboBox.addActionListener(e -> updateResultsVisibility.run());
+                updateResultsVisibility.run();
+            }
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Σφάλμα", JOptionPane.ERROR_MESSAGE);
+        }
+
+        // Add Back button to the same bottomPanel
+        bottomPanel.add(createButton("Πίσω", e -> setCurrentState(WindowState.HOME)));
+
+        JPanel centerWrapper = new JPanel(new BorderLayout());
+        centerWrapper.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
+        JPanel statsContent = new JPanel(new BorderLayout(0, 10));
+        statsContent.add(choosingPanel, BorderLayout.NORTH);
+        JPanel resultsArea = new JPanel(new BorderLayout());
+        if (!cities.isEmpty()) resultsArea.add(incompleteFieldsLabel, BorderLayout.NORTH);
+        resultsArea.add(resultsPanel, BorderLayout.CENTER);
+        statsContent.add(resultsArea, BorderLayout.CENTER);
+        centerWrapper.add(statsContent, BorderLayout.NORTH);
+
+        panel.add(new JScrollPane(centerWrapper), BorderLayout.CENTER);
+        panel.add(bottomPanel, BorderLayout.SOUTH);
+
+        return panel;
+    }
+
+    private JPanel createColumnPanel(String title, Map<String, String> items) {
+        JPanel columnPanel = new JPanel(new BorderLayout(0, 8));
+        columnPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createEtchedBorder(),
+                BorderFactory.createEmptyBorder(10, 10, 10, 10)
+        ));
+
+        JLabel titleLabel = new JLabel(title, JLabel.CENTER);
+        titleLabel.setFont(titleLabel.getFont().deriveFont(Font.BOLD));
+        columnPanel.add(titleLabel, BorderLayout.NORTH);
+
+        if (items.isEmpty()) {
+            columnPanel.add(new JLabel("Δεν υπάρχουν δεδομένα", JLabel.CENTER), BorderLayout.CENTER);
+            return columnPanel;
+        }
+
+        String[] columns = {"#", "Ημερομηνία", "Τιμή"};
+        String[][] data = new String[items.size()][3];
+        int i = 0;
+        for (Map.Entry<String, String> entry : items.entrySet()) {
+            data[i][0] = String.valueOf(i + 1);
+            data[i][1] = entry.getKey();
+            data[i][2] = entry.getValue();
+            i++;
+        }
+
+        JTable table = new JTable(data, columns) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+        table.setRowHeight(24);
+        table.setShowGrid(true);
+        table.setGridColor(Color.LIGHT_GRAY);
+        table.setIntercellSpacing(new Dimension(6, 1)); // Padding inside cells
+        table.setFocusable(false);
+        table.setRowSelectionAllowed(false);
+        table.getTableHeader().setReorderingAllowed(false);
+
+        // Column widths and alignment
+        table.getColumnModel().getColumn(0).setMaxWidth(30);
+        table.getColumnModel().getColumn(1).setPreferredWidth(140);
+        table.getColumnModel().getColumn(2).setPreferredWidth(75);
+
+        DefaultTableCellRenderer centerRenderer = new DefaultTableCellRenderer();
+        centerRenderer.setHorizontalAlignment(SwingConstants.CENTER);
+        table.getColumnModel().getColumn(0).setCellRenderer(centerRenderer);
+
+        DefaultTableCellRenderer rightRenderer = new DefaultTableCellRenderer();
+        rightRenderer.setHorizontalAlignment(SwingConstants.RIGHT);
+        table.getColumnModel().getColumn(2).setCellRenderer(rightRenderer);
+
+        JPanel tableWrapper = new JPanel(new BorderLayout());
+        tableWrapper.setBorder(BorderFactory.createLineBorder(Color.LIGHT_GRAY));
+        tableWrapper.add(table.getTableHeader(), BorderLayout.NORTH);
+        tableWrapper.add(table, BorderLayout.CENTER);
+
+        JPanel topAlignWrapper = new JPanel(new BorderLayout());
+        topAlignWrapper.add(tableWrapper, BorderLayout.NORTH);
+        columnPanel.add(topAlignWrapper, BorderLayout.CENTER);
+
+        return columnPanel;
+    }
+
+    private JPanel createColumnPanel(String title, Map<String, Double> items, String unit) {
+        JPanel columnPanel = new JPanel(new BorderLayout(0, 8));
+        columnPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createEtchedBorder(),
+                BorderFactory.createEmptyBorder(10, 10, 10, 10)
+        ));
+
+        JLabel titleLabel = new JLabel(title, JLabel.CENTER);
+        titleLabel.setFont(titleLabel.getFont().deriveFont(Font.BOLD));
+        columnPanel.add(titleLabel, BorderLayout.NORTH);
+
+        if (items.isEmpty()) {
+            columnPanel.add(new JLabel("Δεν υπάρχουν δεδομένα", JLabel.CENTER), BorderLayout.CENTER);
+            return columnPanel;
+        }
+
+        String[] columns = {"#", "Πόλη", "Τιμή"};
+        String[][] data = new String[items.size()][3];
+        int i = 0;
+        for (Map.Entry<String,Double> entry : items.entrySet()) {
+            data[i][0] = String.valueOf(i + 1);
+            data[i][1] = entry.getKey();
+            data[i][2] = unit.equals("ημέρες") ? String.format("%.0f %s", entry.getValue(), unit) :  String.format("%.2f %s", entry.getValue(), unit);
+            i++;
+        }
+
+        JTable table = new JTable(data, columns) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return false;
+            }
+        };
+        table.setRowHeight(24);
+        table.setShowGrid(true);
+        table.setGridColor(Color.LIGHT_GRAY);
+        table.setIntercellSpacing(new Dimension(6, 1)); // Padding inside cells
+        table.setFocusable(false);
+        table.setRowSelectionAllowed(false);
+        table.getTableHeader().setReorderingAllowed(false);
+
+        // Column widths and alignment
+        table.getColumnModel().getColumn(0).setMaxWidth(30);
+        table.getColumnModel().getColumn(1).setPreferredWidth(140);
+        table.getColumnModel().getColumn(2).setPreferredWidth(75);
+
+        DefaultTableCellRenderer centerRenderer = new DefaultTableCellRenderer();
+        centerRenderer.setHorizontalAlignment(SwingConstants.CENTER);
+        table.getColumnModel().getColumn(0).setCellRenderer(centerRenderer);
+
+        DefaultTableCellRenderer rightRenderer = new DefaultTableCellRenderer();
+        rightRenderer.setHorizontalAlignment(SwingConstants.RIGHT);
+        table.getColumnModel().getColumn(2).setCellRenderer(rightRenderer);
+
+        JPanel tableWrapper = new JPanel(new BorderLayout());
+        tableWrapper.setBorder(BorderFactory.createLineBorder(Color.LIGHT_GRAY));
+        tableWrapper.add(table.getTableHeader(), BorderLayout.NORTH);
+        tableWrapper.add(table, BorderLayout.CENTER);
+
+        JPanel topAlignWrapper = new JPanel(new BorderLayout());
+        topAlignWrapper.add(tableWrapper, BorderLayout.NORTH);
+        columnPanel.add(topAlignWrapper, BorderLayout.CENTER);
+
+        return columnPanel;
+    }
+
+    private JPanel createCompareAndRankCitiesPanel() {
+        JPanel panel = new JPanel(new BorderLayout(10, 10));
+
+        JPanel topPanel = new JPanel(new GridLayout(0, 1, 0, 5));
+        topPanel.add(new JLabel("Ακραίες ημέρες", JLabel.CENTER));
+        panel.add(topPanel, BorderLayout.NORTH);
+
+        JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 10));
+
+        JPanel choosingPanel = new JPanel(new GridLayout(2, 1, 10, 10));
+        JPanel resultsPanel = compareResultsPanel = new JPanel(new GridLayout(1,3,15,0));
+        JLabel incompleteFieldsLabel = new JLabel("Επιλέξτε μετρική για να συγκρίνετε πόλεις", JLabel.CENTER);
+        resultsPanel.setVisible(false);
+        try {
+            MetricItem[] metrics = {
+                    new MetricItem("Μέση μέγιστη θερμοκρασία", "°C", new MeanMaxTempStrategy()),
+                    new MetricItem("Συνολικό ύψος υετού", "mm", records -> records.stream()
+                            .mapToDouble(WeatherRecord::getPrecipitationSum)
+                            .sum()),
+                    new MetricItem("Πλήθος θερμών ημερών (≥ 30°C)", "ημέρες", analyticsService::calculateNumOfHotDays)
+            };
+
+            JComboBox<MetricItem> metricComboBox = compareMetricComboBox = new JComboBox<>(metrics);
+            metricComboBox.setSelectedIndex(-1);
+            choosingPanel.add(new JLabel("Μετρική:"));
+            choosingPanel.add(metricComboBox);
+
+            Runnable updateResultsVisibility = () -> {
+                boolean complete = metricComboBox.getSelectedItem() != null;
+                if (complete) {
+                    resultsPanel.removeAll();
+
+                    Object selectedItem = metricComboBox.getSelectedItem();
+                    assert selectedItem != null;
+                    List<WeatherRecord> selectedWeatherRecords = weatherService.getWeatherRecords();
+
+                    MetricItem selectedMetric = (MetricItem) selectedItem;
+                    var compared = analyticsService.compareCities(selectedWeatherRecords,((MetricItem) selectedItem).strategy(),true);
+
+                    resultsPanel.add(createColumnPanel(selectedItem.toString(), compared, ((MetricItem)selectedItem).unit()));
+
+                    resultsPanel.revalidate();
+                    resultsPanel.repaint();
+                }
+                resultsPanel.setVisible(complete);
+                incompleteFieldsLabel.setVisible(!complete);
+            };
+            metricComboBox.addActionListener(e -> updateResultsVisibility.run());
+            updateResultsVisibility.run();
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, e.getMessage(), "Σφάλμα", JOptionPane.ERROR_MESSAGE);
+        }
+
+        // Add Back button to the same bottomPanel
+        bottomPanel.add(createButton("Πίσω", e -> setCurrentState(WindowState.HOME)));
+
+        JPanel centerWrapper = new JPanel(new BorderLayout());
+        centerWrapper.setBorder(BorderFactory.createEmptyBorder(0, 10, 0, 10));
+        JPanel statsContent = new JPanel(new BorderLayout(0, 10));
+        statsContent.add(choosingPanel, BorderLayout.NORTH);
+        JPanel resultsArea = new JPanel(new BorderLayout());
+        resultsArea.add(incompleteFieldsLabel, BorderLayout.NORTH);
+        resultsArea.add(resultsPanel, BorderLayout.CENTER);
+        statsContent.add(resultsArea, BorderLayout.CENTER);
+        centerWrapper.add(statsContent, BorderLayout.NORTH);
+
+        panel.add(new JScrollPane(centerWrapper), BorderLayout.CENTER);
+        panel.add(bottomPanel, BorderLayout.SOUTH);
+
         return panel;
     }
 
@@ -499,6 +893,9 @@ public class ConsoleMenu extends JFrame {
         if (state == WindowState.HOME) {
             resetBasicStats();
             resetMonthlyStats();
+            resetCategorization();
+            resetExtremeDays();
+            resetCompareCities();
         }
         cardLayout.show(mainContainer, state.name());
     }
@@ -528,6 +925,33 @@ public class ConsoleMenu extends JFrame {
         monthlyYearComboBox.setSelectedIndex(-1);
         monthlyResultsPanel.removeAll();
         monthlyResultsPanel.setVisible(false);
+    }
+
+    private void resetCategorization(){
+        if (categorizationCityComboBox == null) {
+            return;
+        }
+        categorizationCityComboBox.setSelectedIndex(-1);
+        categorizationResultsPanel.removeAll();
+        categorizationResultsPanel.setVisible(false);
+    }
+
+    private void resetExtremeDays(){
+        if (extremeCityComboBox == null) {
+            return;
+        }
+        extremeCityComboBox.setSelectedIndex(-1);
+        extremeResultsPanel.removeAll();
+        extremeResultsPanel.setVisible(false);
+    }
+
+    private void resetCompareCities(){
+        if (compareMetricComboBox == null) {
+            return;
+        }
+        compareMetricComboBox.setSelectedIndex(-1);
+        compareResultsPanel.removeAll();
+        compareResultsPanel.setVisible(false);
     }
 
     private void handleInsertFromApi(City city, String startDate, String endDate) {
