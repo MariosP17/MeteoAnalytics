@@ -47,21 +47,8 @@ public class JdbcWeatherRepository implements WeatherRepository{
         """;
 
         try (Connection conn = DBHandler.getConnection();
-             PreparedStatement stmt = conn.prepareStatement(sql);
-             ResultSet rs = stmt.executeQuery()) {
-
-            while (rs.next()) {
-                WeatherRecord record = new WeatherRecord(
-                        rs.getInt("Id"),
-                        rs.getInt("City_Id"),
-                        LocalDate.parse(rs.getString("Observation_Date")),
-                        rs.getDouble("Temperature_Max"),
-                        rs.getDouble("Temperature_Min"),
-                        rs.getDouble("Precipitation_Sum"),
-                        rs.getDouble("Wind_Speed_Max")
-                );
-                records.add(record);
-            }
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+            populateList(records, stmt);
         } catch (SQLException e) {
             throw new RuntimeException("Σφάλμα κατά την ανάκτηση των μετερωλωγικών δεδομένων", e);
         }
@@ -130,14 +117,19 @@ public class JdbcWeatherRepository implements WeatherRepository{
                         rs.getInt("Id"),
                         rs.getInt("City_Id"),
                         LocalDate.parse(rs.getString("Observation_Date")),
-                        rs.getDouble("Temperature_Max"),
-                        rs.getDouble("Temperature_Min"),
-                        rs.getDouble("Precipitation_Sum"),
-                        rs.getDouble("Wind_Speed_Max")
+                        getNullableDouble(rs, "Temperature_Max"),
+                        getNullableDouble(rs, "Temperature_Min"),
+                        getNullableDouble(rs, "Precipitation_Sum"),
+                        getNullableDouble(rs, "Wind_Speed_Max")
                 );
                 records.add(record);
             }
         }
+    }
+
+    private Double getNullableDouble(ResultSet rs, String column) throws SQLException {
+        double value = rs.getDouble(column);
+        return rs.wasNull() ? null : value;
     }
 
     public Integer[] getAvailableYears(){

@@ -3,13 +3,15 @@ package strategy;
 import model.WeatherRecord;
 
 import java.util.List;
-import java.util.OptionalDouble;
+import java.util.Objects;
 
 public class MeanMaxTempStrategy implements WeatherMetricStrategy {
     @Override
     public double calculate(List<WeatherRecord> records) {
         return records.stream()
-                .mapToDouble(WeatherRecord::getMaxTemperature)
+                .map(WeatherRecord::getMaxTemperature)
+                .filter(Objects::nonNull)
+                .mapToDouble(Double::doubleValue)
                 .average()
                 .orElse(Double.NaN);
     }

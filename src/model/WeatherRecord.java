@@ -1,18 +1,17 @@
 package model;
 
 import java.time.LocalDate;
-import java.time.ZonedDateTime;
 
 public class WeatherRecord {
     private int id;
     private int city_id;
     private LocalDate date;
-    private double maxTemperature;
-    private double minTemperature;
-    private double precipitationSum;
-    private double maxWindSpeed;
+    private Double maxTemperature;
+    private Double minTemperature;
+    private Double precipitationSum;
+    private Double maxWindSpeed;
 
-    public WeatherRecord(int id, int city_id, LocalDate date, double maxTemperature, double minTemperature, double precipitationSum, double maxWindSpeed) {
+    public WeatherRecord(int id, int city_id, LocalDate date, Double maxTemperature, Double minTemperature, Double precipitationSum, Double maxWindSpeed) {
         this.id = id;
         this.city_id = city_id;
         this.date = date;
@@ -22,7 +21,7 @@ public class WeatherRecord {
         this.maxWindSpeed = maxWindSpeed;
     }
 
-    public WeatherRecord(int city_id, LocalDate date, double maxTemperature, double minTemperature, double precipitationSum, double maxWindSpeed) {
+    public WeatherRecord(int city_id, LocalDate date, Double maxTemperature, Double minTemperature, Double precipitationSum, Double maxWindSpeed) {
         this.city_id = city_id;
         this.date = date;
         this.maxTemperature = maxTemperature;
@@ -49,28 +48,28 @@ public class WeatherRecord {
     public void setDate(LocalDate date) {
         this.date = date;
     }
-    public double getMaxTemperature() {
+    public Double getMaxTemperature() {
         return maxTemperature;
     }
-    public void setMaxTemperature(double maxTemperature) {
+    public void setMaxTemperature(Double maxTemperature) {
         this.maxTemperature = maxTemperature;
     }
-    public double getMinTemperature() {
+    public Double getMinTemperature() {
         return minTemperature;
     }
-    public void setMinTemperature(double minTemperature) {
+    public void setMinTemperature(Double minTemperature) {
         this.minTemperature = minTemperature;
     }
-    public double getPrecipitationSum() {
+    public Double getPrecipitationSum() {
         return precipitationSum;
     }
-    public void setPrecipitationSum(double precipitationSum) {
+    public void setPrecipitationSum(Double precipitationSum) {
         this.precipitationSum = precipitationSum;
     }
-    public double getMaxWindSpeed() {
+    public Double getMaxWindSpeed() {
         return maxWindSpeed;
     }
-    public void setMaxWindSpeed(double maxWindSpeed) {
+    public void setMaxWindSpeed(Double maxWindSpeed) {
         this.maxWindSpeed = maxWindSpeed;
     }
 

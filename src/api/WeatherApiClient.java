@@ -19,7 +19,7 @@ public class WeatherApiClient {
 
     private final HttpClient httpClient;
 
-    private WeatherService weatherService;
+    private final WeatherService weatherService;
 
     private static final List<String> DEFAULT_METRICS = List.of(
             "temperature_2m_max",
@@ -85,14 +85,14 @@ public class WeatherApiClient {
             }
 
             String Body = response.body();
-            saveWeather(Body,city.getId(),metrics);
+            saveWeather(Body,city.getId());
 
         } catch (Exception e) {
             throw new RuntimeException("Αποτυχία επικοινωνίας με το Open-Meteo API: " + e.getMessage(), e);
         }
     }
 
-    private void saveWeather(String Body, int cityId, List<String> metrics) {
+    private void saveWeather(String Body, int cityId) {
         Gson gson = new Gson();
         JsonObject jsonBody =  gson.fromJson(Body, JsonObject.class);
         JsonObject daily = jsonBody.getAsJsonObject("daily");
@@ -105,17 +105,24 @@ public class WeatherApiClient {
 
     }
 
+    private Double getNullableDouble(JsonObject daily, String metric, int i) {
+        JsonArray values = daily.getAsJsonArray(metric);
+        if (values == null || i >= values.size() || values.get(i).isJsonNull()) {
+            return null;
+        }
+        return values.get(i).getAsDouble();
+    }
+
     private List<WeatherRecord> createWeatherRecords(List<String> times, JsonObject daily, int cityId) {
         List<WeatherRecord> weatherRecords = new ArrayList<>();
         for(int i = 0; i < times.size(); i++) {
             weatherRecords.add(new WeatherRecord(
                     cityId,
                     LocalDate.parse(times.get(i)),
-                    daily.getAsJsonArray(WeatherMetric.TEMP_MAX.getApiName()).get(i).getAsDouble(),
-                    daily.getAsJsonArray(WeatherMetric.TEMP_MIN.getApiName()).get(i).getAsDouble(),
-                    daily.getAsJsonArray(WeatherMetric.PRECIPITATION.getApiName()).get(i).getAsDouble(),
-                    daily.getAsJsonArray(WeatherMetric.WIND_SPEED.getApiName()).get(i).getAsDouble())
-
+                    getNullableDouble(daily, WeatherMetric.TEMP_MAX.getApiName(), i),
+                    getNullableDouble(daily, WeatherMetric.TEMP_MIN.getApiName(), i),
+                    getNullableDouble(daily, WeatherMetric.PRECIPITATION.getApiName(), i),
+                    getNullableDouble(daily, WeatherMetric.WIND_SPEED.getApiName(), i))
             );
         }
         return weatherRecords;

@@ -9,8 +9,10 @@ import strategy.WeatherMetricStrategy;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.DoubleStream;
 
 public class AnalyticsService {
 
@@ -20,43 +22,45 @@ public class AnalyticsService {
         this.cityRepository = cityRepository;
     }
 
-    public OptionalDouble calculateMeanMaxTemp(List<WeatherRecord> records) {
+    private DoubleStream valuesOf(List<WeatherRecord> records, Function<WeatherRecord, Double> getter) {
         return records.stream()
-                .mapToDouble(WeatherRecord::getMaxTemperature)
-                .average();
+                .map(getter)
+                .filter(Objects::nonNull)
+                .mapToDouble(Double::doubleValue);
+    }
+
+    public OptionalDouble calculateMeanMaxTemp(List<WeatherRecord> records) {
+        return valuesOf(records, WeatherRecord::getMaxTemperature).average();
     }
 
     public OptionalDouble calculateMeanMinTemp(List<WeatherRecord> records) {
-        return records.stream().mapToDouble(WeatherRecord::getMinTemperature)
-                .average();
+        return valuesOf(records, WeatherRecord::getMinTemperature).average();
     }
 
     public OptionalDouble calculateMaxTemp(List<WeatherRecord> records) {
-        return records.stream().mapToDouble(WeatherRecord::getMaxTemperature).max();
+        return valuesOf(records, WeatherRecord::getMaxTemperature).max();
     }
 
     public OptionalDouble calculateMinTemp(List<WeatherRecord> records) {
-        return records.stream().mapToDouble(WeatherRecord::getMinTemperature).min();
+        return valuesOf(records, WeatherRecord::getMinTemperature).min();
     }
 
     public OptionalDouble calculatePrecipitationSum(List<WeatherRecord> records) {
-        return records.stream()
-                .mapToDouble(WeatherRecord::getPrecipitationSum)
-                .reduce(Double::sum);
+        return valuesOf(records, WeatherRecord::getPrecipitationSum).reduce(Double::sum);
     }
 
     public OptionalDouble calculateWindSpeedMax(List<WeatherRecord> records) {
-        return records.stream().mapToDouble(WeatherRecord::getMaxWindSpeed).max();
+        return valuesOf(records, WeatherRecord::getMaxWindSpeed).max();
     }
 
     public static final Predicate<WeatherRecord> IS_HOT_DAY =
-            r -> r.getMaxTemperature() >= 30.0;
+            r -> r.getMaxTemperature() != null && r.getMaxTemperature() >= 30.0;
 
     public static final Predicate<WeatherRecord> IS_COLD_DAY =
-            r -> r.getMinTemperature() < 5.0;
+            r -> r.getMinTemperature() != null && r.getMinTemperature() < 5.0;
 
     public static final Predicate<WeatherRecord> IS_RAINY_DAY =
-            r -> r.getPrecipitationSum() >= 10.0;
+            r -> r.getPrecipitationSum() != null && r.getPrecipitationSum() >= 10.0;
 
     private long countDays(List<WeatherRecord> records, Predicate<WeatherRecord> predicate) {
         return records.stream()
@@ -81,29 +85,47 @@ public class AnalyticsService {
                 .collect(Collectors.partitioningBy(criteria, Collectors.counting()));
     }
 
-    public Map<YearMonth, List<WeatherRecord>> groupByMonth(List<WeatherRecord> records) {
+    public record MonthlyStats(OptionalDouble meanMaxTemp, OptionalDouble precipitationSum, long hotDays) {}
+
+    public Map<YearMonth, MonthlyStats> calculateMonthlyStats(List<WeatherRecord> records) {
+        var tempStats = Collectors.filtering(
+                (WeatherRecord r) -> r.getMaxTemperature() != null,
+                Collectors.summarizingDouble(WeatherRecord::getMaxTemperature));
+        var precipStats = Collectors.filtering(
+                (WeatherRecord r) -> r.getPrecipitationSum() != null,
+                Collectors.summarizingDouble(WeatherRecord::getPrecipitationSum));
+        var hotDays = Collectors.filtering(IS_HOT_DAY, Collectors.counting());
+
         return records.stream()
                 .collect(Collectors.groupingBy(
                         record -> YearMonth.from(record.getDate()),
                         TreeMap::new,
-                        Collectors.toList()
+                        Collectors.teeing(
+                                tempStats,
+                                Collectors.teeing(precipStats, hotDays, Map::entry),
+                                (t, ph) -> new MonthlyStats(
+                                        t.getCount() == 0 ? OptionalDouble.empty() : OptionalDouble.of(t.getAverage()),
+                                        ph.getKey().getCount() == 0 ? OptionalDouble.empty() : OptionalDouble.of(ph.getKey().getSum()),
+                                        ph.getValue())
+                        )
                 ));
     }
 
     // Ορισμός των Comparators
     private static final Comparator<WeatherRecord> BY_MAX_TEMP_DESC =
-            Comparator.comparingDouble(WeatherRecord::getMaxTemperature).reversed();
+            Comparator.comparing(WeatherRecord::getMaxTemperature, Comparator.reverseOrder());
 
     private static final Comparator<WeatherRecord> BY_MIN_TEMP_ASC =
-            Comparator.comparingDouble(WeatherRecord::getMinTemperature);
+            Comparator.comparing(WeatherRecord::getMinTemperature);
 
     private static final Comparator<WeatherRecord> BY_PRECIPITATION_DESC =
-            Comparator.comparingDouble(WeatherRecord::getPrecipitationSum).reversed();
+            Comparator.comparing(WeatherRecord::getPrecipitationSum, Comparator.reverseOrder());
 
     public Map<String, String> getHottestDays(List<WeatherRecord> records, int limit) {
         Locale greekLocale = Locale.forLanguageTag("el-GR");
         DateTimeFormatter greekDateFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", greekLocale);
         return records.stream()
+                .filter(r -> r.getMaxTemperature() != null)
                 .sorted(BY_MAX_TEMP_DESC)
                 .limit(limit)
                 .collect(Collectors.toMap(
@@ -118,6 +140,7 @@ public class AnalyticsService {
         Locale greekLocale = Locale.forLanguageTag("el-GR");
         DateTimeFormatter greekDateFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", greekLocale);
         return records.stream()
+                .filter(r -> r.getMinTemperature() != null)
                 .sorted(BY_MIN_TEMP_ASC)
                 .limit(limit)
                 .collect(Collectors.toMap(
@@ -132,6 +155,7 @@ public class AnalyticsService {
         Locale greekLocale = Locale.forLanguageTag("el-GR");
         DateTimeFormatter greekDateFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", greekLocale);
         return records.stream()
+                .filter(r -> r.getPrecipitationSum() != null)
                 .sorted(BY_PRECIPITATION_DESC)
                 .limit(limit)
                 .collect(Collectors.toMap(
@@ -179,6 +203,7 @@ public class AnalyticsService {
         DateTimeFormatter greekDateFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", greekLocale);
         return recordsByCity.entrySet().stream()
                 .flatMap(entry -> entry.getValue().stream()
+                        .filter(r -> r.getMaxTemperature() != null)
                         .map(r -> new GlobalHottestDay(
                                 entry.getKey().getName(),
                                 r.getDate().format(greekDateFormatter),
