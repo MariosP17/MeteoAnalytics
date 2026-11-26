@@ -473,18 +473,22 @@ public class ConsoleMenu extends JFrame {
                                 yearComboBox.getSelectedItem().toString()
                         );
                         Map<YearMonth, AnalyticsService.MonthlyStats> statsByMonth = analyticsService.calculateMonthlyStats(selectedWeatherRecords);
-                        if (statsByMonth.isEmpty()) {
-                            resultsPanel.add(new JLabel("Δεν υπάρχουν δεδομένα για αυτό το έτος", JLabel.CENTER));
-                        }
-                        else{
-                            Locale greekLocale = Locale.forLanguageTag("el-GR");
-                            for (Map.Entry<YearMonth, AnalyticsService.MonthlyStats> entry : statsByMonth.entrySet()) {
-                                String monthName = entry.getKey().getMonth()
-                                        .getDisplayName(TextStyle.FULL_STANDALONE, greekLocale);
-                                AnalyticsService.MonthlyStats stats = entry.getValue();
+                        int year = (Integer) yearComboBox.getSelectedItem();
+                        Locale locale = Locale.forLanguageTag("el-GR");
 
-                                JPanel monthPanel = new JPanel(new GridLayout(3, 2, 5, 5));
-                                monthPanel.setBorder(BorderFactory.createTitledBorder(monthName));
+                        for (int month = 1; month <= 12; month++) {
+                            YearMonth yearMonth = YearMonth.of(year, month);
+                            String monthName = yearMonth.getMonth()
+                                    .getDisplayName(TextStyle.FULL_STANDALONE, locale);
+
+                            JPanel monthPanel = new JPanel(new GridLayout(0, 2, 5, 5));
+                            monthPanel.setBorder(BorderFactory.createTitledBorder(monthName));
+
+                            AnalyticsService.MonthlyStats stats = statsByMonth.get(yearMonth);
+
+                            if (stats == null) {
+                                monthPanel.add(new JLabel("Δεν υπάρχουν δεδομένα"));
+                            } else {
 
                                 monthPanel.add(new JLabel("Μέση μέγιστη ημερήσια θερμοκρασία:"));
                                 monthPanel.add(new JLabel(getOptionalText(stats.meanMaxTemp(), "°C")));
@@ -492,11 +496,11 @@ public class ConsoleMenu extends JFrame {
                                 monthPanel.add(new JLabel("Συνολικό μηνιαίο ύψος υετού:"));
                                 monthPanel.add(new JLabel(getOptionalText(stats.precipitationSum(), "mm")));
 
-                                monthPanel.add(new JLabel("Πλήθος ημερών με μέγιστη θερμοκρασία τουλάχιστον 30°C:"));
+                                monthPanel.add(new JLabel("Πλήθος θερμών ημερών:"));
                                 monthPanel.add(new JLabel(String.valueOf(stats.hotDays())));
-
-                                resultsPanel.add(monthPanel);
                             }
+
+                            resultsPanel.add(monthPanel);
                         }
 
 
@@ -793,7 +797,9 @@ public class ConsoleMenu extends JFrame {
         for (Map.Entry<String,Double> entry : items.entrySet()) {
             data[i][0] = String.valueOf(i + 1);
             data[i][1] = entry.getKey();
-            data[i][2] = unit.equals("ημέρες") ? String.format("%.0f %s", entry.getValue(), unit) :  String.format("%.2f %s", entry.getValue(), unit);
+            data[i][2] = unit.equals("ημέρες") ? String.format("%.0f %s", entry.getValue(), unit) : Double.isNaN(entry.getValue())
+                    ? "Μη διαθέσιμο"
+                    : String.format("%.2f %s", entry.getValue(), unit);
             i++;
         }
 
@@ -856,7 +862,8 @@ public class ConsoleMenu extends JFrame {
                             .map(WeatherRecord::getPrecipitationSum)
                             .filter(Objects::nonNull)
                             .mapToDouble(Double::doubleValue)
-                            .sum()),
+                            .reduce(Double::sum)
+                            .orElse(Double.NaN)),
                     new MetricItem("Πλήθος θερμών ημερών (≥ 30°C)", "ημέρες", analyticsService::calculateNumOfHotDays)
             };
 

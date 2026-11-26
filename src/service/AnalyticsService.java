@@ -90,7 +90,14 @@ public class AnalyticsService {
     public Map<YearMonth, MonthlyStats> calculateMonthlyStats(List<WeatherRecord> records) {
         var tempStats = Collectors.filtering(
                 (WeatherRecord r) -> r.getMaxTemperature() != null,
-                Collectors.summarizingDouble(WeatherRecord::getMaxTemperature));
+                Collectors.teeing(
+                        Collectors.averagingDouble(WeatherRecord::getMaxTemperature),
+                        Collectors.counting(),
+                        (average, count) -> count == 0
+                                ? OptionalDouble.empty()
+                                : OptionalDouble.of(average)
+                )
+        );
         var precipStats = Collectors.filtering(
                 (WeatherRecord r) -> r.getPrecipitationSum() != null,
                 Collectors.summarizingDouble(WeatherRecord::getPrecipitationSum));
@@ -104,7 +111,7 @@ public class AnalyticsService {
                                 tempStats,
                                 Collectors.teeing(precipStats, hotDays, Map::entry),
                                 (t, ph) -> new MonthlyStats(
-                                        t.getCount() == 0 ? OptionalDouble.empty() : OptionalDouble.of(t.getAverage()),
+                                        t,
                                         ph.getKey().getCount() == 0 ? OptionalDouble.empty() : OptionalDouble.of(ph.getKey().getSum()),
                                         ph.getValue())
                         )
@@ -171,10 +178,17 @@ public class AnalyticsService {
             WeatherMetricStrategy strategy,
             boolean descending) {
 
-        var valueComparator = Map.Entry.<String, Double>comparingByValue();
-        if (descending) {
-            valueComparator = valueComparator.reversed();
-        }
+        Comparator<Map.Entry<String, Double>> valueComparator = (left, right) -> {
+            boolean leftMissing = Double.isNaN(left.getValue());
+            boolean rightMissing = Double.isNaN(right.getValue());
+
+            if (leftMissing != rightMissing) {
+                return leftMissing ? 1 : -1;
+            }
+
+            int comparison = Double.compare(left.getValue(), right.getValue());
+            return descending ? -comparison : comparison;
+        };
 
         var recordsByCityId = allRecords.stream()
                 .collect(Collectors.groupingBy(WeatherRecord::getCity_id));
@@ -186,7 +200,6 @@ public class AnalyticsService {
                     double value = strategy.calculate(entry.getValue());
                     return Map.entry(cityName, value);
                 })
-                .filter(entry -> !Double.isNaN(entry.getValue()))
                 .sorted(valueComparator)
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
