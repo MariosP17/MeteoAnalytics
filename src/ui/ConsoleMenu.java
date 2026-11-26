@@ -413,6 +413,13 @@ public class ConsoleMenu extends JFrame {
                 : "Μη διαθέσιμo";
     }
 
+    @SuppressWarnings("OptionalUsedAsFieldOrParameterType")
+    private String getOptionalText(OptionalLong l) {
+        return  l.isPresent()
+                ? String.format("%d %s", l.getAsLong(), "ημέρες")
+                : "Μη διαθέσιμo";
+    }
+
     private void addStatRow(JPanel panel, GridBagConstraints c, int row, String[] labels, String[] values) {
         if (labels.length != values.length) {
             panel.add(new JLabel("Λανθασμένο πλήθος δεδομένων"), c);
@@ -497,7 +504,7 @@ public class ConsoleMenu extends JFrame {
                                 monthPanel.add(new JLabel(getOptionalText(stats.precipitationSum(), "mm")));
 
                                 monthPanel.add(new JLabel("Πλήθος θερμών ημερών:"));
-                                monthPanel.add(new JLabel(String.valueOf(stats.hotDays())));
+                                monthPanel.add(new JLabel(getOptionalText(stats.hotDays())));
                             }
 
                             resultsPanel.add(monthPanel);
@@ -581,12 +588,19 @@ public class ConsoleMenu extends JFrame {
                                 (City) selectedItem
                         );
 
-                        long hotDays = analyticsService.calculateNumOfHotDays(selectedWeatherRecords);
-                        long coldDays = analyticsService.calculateNumOfColdDays(selectedWeatherRecords);
-                        long rainyDays = analyticsService.calculateNumOfRainyDays(selectedWeatherRecords);
-                        var hotDaysCategorization = analyticsService.categorizeDays(selectedWeatherRecords,AnalyticsService.IS_HOT_DAY);
-                        var coldDaysCategorization = analyticsService.categorizeDays(selectedWeatherRecords,AnalyticsService.IS_COLD_DAY);
-                        var rainyDaysCategorization = analyticsService.categorizeDays(selectedWeatherRecords,AnalyticsService.IS_RAINY_DAY);
+                        List<WeatherRecord> temperatureMaxRecords = selectedWeatherRecords.stream()
+                                .filter(r -> r.getMaxTemperature() != null).toList();
+                        List<WeatherRecord> temperatureMinRecords = selectedWeatherRecords.stream()
+                                .filter(r -> r.getMinTemperature() != null).toList();
+                        List<WeatherRecord> precipitationRecords = selectedWeatherRecords.stream()
+                                .filter(r -> r.getPrecipitationSum() != null).toList();
+
+                        long hotDays = analyticsService.calculateNumOfHotDays(temperatureMaxRecords);
+                        long coldDays = analyticsService.calculateNumOfColdDays(temperatureMinRecords);
+                        long rainyDays = analyticsService.calculateNumOfRainyDays(precipitationRecords);
+                        var hotDaysCategorization = analyticsService.categorizeDays(temperatureMaxRecords,AnalyticsService.IS_HOT_DAY);
+                        var coldDaysCategorization = analyticsService.categorizeDays(temperatureMinRecords,AnalyticsService.IS_COLD_DAY);
+                        var rainyDaysCategorization = analyticsService.categorizeDays(precipitationRecords,AnalyticsService.IS_RAINY_DAY);
 
 
 
@@ -594,9 +608,15 @@ public class ConsoleMenu extends JFrame {
                         constraints.anchor = GridBagConstraints.WEST;
                         constraints.insets = new Insets(2, 2, 2, 10);
                         constraints.weightx = 1;
-                        addStatRow(resultsPanel, constraints, 0, new String[]{"Πλήθος θερμών ημερών", "Πλήθος μη θερμών ημερών"}, new String[]{String.valueOf(hotDays),String.valueOf(hotDaysCategorization.get(false))});
-                        addStatRow(resultsPanel, constraints, 1, new String[]{"Πλήθος ψυχρών ημερών:", "Πλήθος μη ψυχρών ημερών"}, new String[]{String.valueOf(coldDays),String.valueOf(coldDaysCategorization.get(false))});
-                        addStatRow(resultsPanel, constraints, 2, new String[]{"Πλήθος ημερών με σημαντικό υετό:","Πλήθος ημερών χωρίς σημαντικό υετό:"}, new String[]{String.valueOf(rainyDays), String.valueOf(rainyDaysCategorization.get(false))});
+                        addStatRow(resultsPanel, constraints, 0, new String[]{"Πλήθος θερμών ημερών", "Πλήθος μη θερμών ημερών"},
+                                temperatureMaxRecords.isEmpty() ? new String[]{"Μη διαθέσιμο", "Μη διαθέσιμο"}
+                                        : new String[]{String.valueOf(hotDays), String.valueOf(hotDaysCategorization.get(false))});
+                        addStatRow(resultsPanel, constraints, 1, new String[]{"Πλήθος ψυχρών ημερών:", "Πλήθος μη ψυχρών ημερών"},
+                                temperatureMinRecords.isEmpty() ? new String[]{"Μη διαθέσιμο", "Μη διαθέσιμο"}
+                                        : new String[]{String.valueOf(coldDays), String.valueOf(coldDaysCategorization.get(false))});
+                        addStatRow(resultsPanel, constraints, 2, new String[]{"Πλήθος ημερών με σημαντικό υετό:","Πλήθος ημερών χωρίς σημαντικό υετό:"},
+                                precipitationRecords.isEmpty() ? new String[]{"Μη διαθέσιμο", "Μη διαθέσιμο"}
+                                        : new String[]{String.valueOf(rainyDays), String.valueOf(rainyDaysCategorization.get(false))});
 
 
                         resultsPanel.revalidate();
@@ -797,9 +817,9 @@ public class ConsoleMenu extends JFrame {
         for (Map.Entry<String,Double> entry : items.entrySet()) {
             data[i][0] = String.valueOf(i + 1);
             data[i][1] = entry.getKey();
-            data[i][2] = unit.equals("ημέρες") ? String.format("%.0f %s", entry.getValue(), unit) : Double.isNaN(entry.getValue())
+            data[i][2] = Double.isNaN(entry.getValue())
                     ? "Μη διαθέσιμο"
-                    : String.format("%.2f %s", entry.getValue(), unit);
+                    : String.format(unit.equals("ημέρες") ? "%.0f %s" : "%.2f %s", entry.getValue(), unit);
             i++;
         }
 
@@ -864,7 +884,7 @@ public class ConsoleMenu extends JFrame {
                             .mapToDouble(Double::doubleValue)
                             .reduce(Double::sum)
                             .orElse(Double.NaN)),
-                    new MetricItem("Πλήθος θερμών ημερών (≥ 30°C)", "ημέρες", analyticsService::calculateNumOfHotDays)
+                    new MetricItem("Πλήθος θερμών ημερών (≥ 30°C)", "ημέρες", analyticsService::calculateNumOfHotDaysOrNull)
             };
 
             JComboBox<MetricItem> metricComboBox = compareMetricComboBox = new JComboBox<>(metrics);

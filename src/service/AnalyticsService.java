@@ -76,6 +76,13 @@ public class AnalyticsService {
         return countDays(records, IS_COLD_DAY);
     }
 
+    public Double calculateNumOfHotDaysOrNull (List<WeatherRecord> records) {
+        if (records.stream().noneMatch(r -> r.getMaxTemperature() != null)){
+            return Double.NaN;
+        }
+        return (double)countDays(records, IS_HOT_DAY);
+    }
+
     public long calculateNumOfRainyDays(List<WeatherRecord> records) {
         return countDays(records, IS_RAINY_DAY);
     }
@@ -85,7 +92,7 @@ public class AnalyticsService {
                 .collect(Collectors.partitioningBy(criteria, Collectors.counting()));
     }
 
-    public record MonthlyStats(OptionalDouble meanMaxTemp, OptionalDouble precipitationSum, long hotDays) {}
+    public record MonthlyStats(OptionalDouble meanMaxTemp, OptionalDouble precipitationSum, OptionalLong hotDays) {}
 
     public Map<YearMonth, MonthlyStats> calculateMonthlyStats(List<WeatherRecord> records) {
         var tempStats = Collectors.filtering(
@@ -101,7 +108,16 @@ public class AnalyticsService {
         var precipStats = Collectors.filtering(
                 (WeatherRecord r) -> r.getPrecipitationSum() != null,
                 Collectors.summarizingDouble(WeatherRecord::getPrecipitationSum));
-        var hotDays = Collectors.filtering(IS_HOT_DAY, Collectors.counting());
+        var hotDays = Collectors.filtering(
+                r -> r.getMaxTemperature() != null,
+                Collectors.teeing(
+                        Collectors.counting(),
+                        Collectors.filtering(IS_HOT_DAY, Collectors.counting()),
+                        (validCount, hotCount) -> validCount == 0
+                                ? OptionalLong.empty()
+                                : OptionalLong.of(hotCount)
+                )
+        );
 
         return records.stream()
                 .collect(Collectors.groupingBy(
